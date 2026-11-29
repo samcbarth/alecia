@@ -1,0 +1,20 @@
+{
+  "id": "/alecia/",
+  "name": "Alecia - Aprende español",
+  "short_name": "Alecia",
+  "start_url": "/alecia/",
+  "scope": "/alecia/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ff8a00",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Flashcard review", "short_name": "Review", "url": "/alecia/?tab=practice", "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Word of the day", "short_name": "Word", "url": "/alecia/?wotd=1", "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}

@@ -1,0 +1,4 @@
+tests/shot-*.png
+tools/gen_audio.log
+__pycache__/
+*.tmp
