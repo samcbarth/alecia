@@ -1,4 +1,4 @@
-const CACHE = 'alecia-v1';
+const CACHE = 'alecia-v2';
 const AUDIO = 'alecia-audio-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'js/core.js', 'js/lesson.js', 'js/games.js', 'js/ui.js',

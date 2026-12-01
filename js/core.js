@@ -27,6 +27,38 @@ function fnv(s) { const b = new TextEncoder().encode(s.normalize('NFC')); let h 
 // What the audio actually says for a Spanish string
 const speechText = (s) => String(s).replace(/[{}]/g, '').replace(/\s\/\s/g, ', ').replace(/\.\.\./g, '').trim();
 
+// ---------- tap-a-word (Duolingo style): every Spanish word in a prompt plays its own audio and shows a hint ----------
+const PUNCT = /^[¿¡?!.,;:"'()—…]+|[¿¡?!.,;:"'()—…]+$/g;
+let GLOSS = null;
+function gloss(w) {
+  if (!GLOSS) {
+    GLOSS = {};
+    const put = (es, en) => { for (const v of String(es).split(' / ')) { const t = v.replace(/[¿¡?!.,;:]/g, '').trim().toLowerCase(); if (!t) continue; const parts = t.split(/\s+/); if (parts.length === 1 && !GLOSS[t]) GLOSS[t] = en; if (parts.length === 2 && /^(el|la|los|las|un|una)$/.test(parts[0]) && !GLOSS[parts[1]]) GLOSS[parts[1]] = en; } };
+    for (const u of window.UNITS || []) for (const l of u.lessons) for (const it of l.items) put(it[0], it[1]);
+    for (const x of window.SLANG || []) put(x[0], x[1]);
+  }
+  return GLOSS[w] || '';
+}
+function tapWords(text, hints = true) {
+  return String(text).split(/(\s+)/).map((chunk) => {
+    if (!chunk.trim()) return chunk;
+    const core = chunk.replace(PUNCT, '').toLowerCase();
+    if (!core || core === '/') return esc(chunk);
+    return `<span class="w" data-say="${esc(core)}"${hints ? ` data-hint="${esc(gloss(core))}"` : ''}>${esc(chunk)}</span>`;
+  }).join('');
+}
+function hideHint() { document.querySelectorAll('.whint').forEach((h) => h.remove()); }
+function showHint(el) {
+  hideHint();
+  const txt = el.dataset.hint; if (!txt) return;
+  const h = document.createElement('div'); h.className = 'whint'; h.textContent = txt;
+  document.body.appendChild(h);
+  const r = el.getBoundingClientRect(), hw = h.offsetWidth;
+  h.style.left = Math.max(8, Math.min(innerWidth - hw - 8, r.left + r.width / 2 - hw / 2)) + 'px';
+  h.style.top = Math.max(8, r.top - h.offsetHeight - 8) + 'px';
+  setTimeout(hideHint, 2500);
+}
+
 // ---------- answer checking (forgiving) ----------
 const CONTRACTIONS = { "i'm": 'i am', "you're": 'you are', "it's": 'it is', "he's": 'he is', "she's": 'she is', "we're": 'we are', "they're": 'they are', "don't": 'do not', "doesn't": 'does not', "didn't": 'did not', "can't": 'cannot', "won't": 'will not', "i'll": 'i will', "you'll": 'you will', "let's": 'let us', "that's": 'that is', "what's": 'what is', "how's": 'how is', "i'd": 'i would', "isn't": 'is not', "aren't": 'are not', "where's": 'where is', "there's": 'there is' };
 const NOAPOS = Object.fromEntries(Object.entries(CONTRACTIONS).map(([k, v]) => [k.replace("'", ''), v]));
@@ -113,19 +145,31 @@ function learnedCards() {
 }
 
 // ---------- audio ----------
-let curAudio = null;
-function speak(text, opts = {}) {
-  const t = speechText(text);
-  if (!t) return;
-  try { if (curAudio) curAudio.pause(); } catch {}
-  const a = new Audio('audio/' + fnv(t) + '.mp3');
-  a.playbackRate = opts.slow ? 0.7 : S.settings.rate || 1;
-  curAudio = a;
-  let fell = false;
-  const fallback = () => { if (fell) return; fell = true; tts(t, opts); };
-  a.onerror = fallback;
-  a.play().catch(fallback);
+// Every Spanish string has a pre-generated neural-voice MP3 (tools/gen_audio.py). One shared <audio> element is
+// reused so Android keeps it unlocked after the first tap. The phone's own robotic voice is only a last resort for
+// a string with no MP3, and the sweep test fails if any reachable string lacks one.
+let SAYMAP = null;
+function sayFor(text) {
+  if (!SAYMAP) { SAYMAP = {}; for (const u of window.UNITS || []) for (const l of u.lessons) { for (const it of l.items) if (it[3]) SAYMAP[it[0]] = it[3]; for (const x of l.sentences) if (x[2]) SAYMAP[x[0]] = x[2]; } }
+  return SAYMAP[text] || text;
 }
+const player = new Audio(); player.preload = 'auto';
+let pendingSay = null;
+window.__missingAudio = [];
+function speak(text, opts = {}) {
+  const t = speechText(sayFor(String(text)));
+  if (!t) return;
+  try { speechSynthesis.cancel(); } catch {}
+  const url = 'audio/' + fnv(t) + '.mp3';
+  pendingSay = null;
+  player.pause();
+  player.onerror = () => { if (!player.src.endsWith(url)) return; window.__missingAudio.push(t); };
+  player.src = url;
+  player.playbackRate = opts.slow ? 0.7 : S.settings.rate || 1;
+  player.play().catch((e) => { if (e && e.name === 'NotAllowedError') pendingSay = [text, opts]; });
+}
+// autoplay before the first tap is blocked on phones: play the queued clip on the first touch instead of going silent
+document.addEventListener('pointerdown', () => { if (pendingSay) { const [t, o] = pendingSay; pendingSay = null; speak(t, o); } }, true);
 function tts(t, opts = {}) {
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
@@ -135,6 +179,25 @@ function tts(t, opts = {}) {
   if (v) u.voice = v;
   u.rate = opts.slow ? 0.7 : 0.95;
   speechSynthesis.speak(u);
+}
+// download every clip into the offline cache in the background so audio plays instantly with no signal
+const AUDIO_CACHE = 'alecia-audio-v1';
+const audioDL = { have: 0, total: 0, running: false, done: false };
+async function preloadAudio(onProgress) {
+  if (audioDL.running || !('caches' in window) || location.protocol === 'file:') return;
+  audioDL.running = true;
+  try {
+    const list = await (await fetch('audio/index.json', { cache: 'no-cache' })).json();
+    const c = await caches.open(AUDIO_CACHE);
+    const have = new Set((await c.keys()).map((r) => r.url.split('/').pop().replace('.mp3', '')));
+    const todo = list.filter((h) => !have.has(h));
+    audioDL.total = list.length; audioDL.have = list.length - todo.length; onProgress && onProgress();
+    let i = 0;
+    const worker = async () => { while (i < todo.length) { const h = todo[i++]; try { const r = await fetch('audio/' + h + '.mp3'); if (r.ok) { await c.put(new URL('audio/' + h + '.mp3', location.href).href, r); audioDL.have++; } } catch {} if (audioDL.have % 50 === 0) onProgress && onProgress(); } };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    audioDL.done = audioDL.have >= audioDL.total;
+  } catch {}
+  audioDL.running = false; onProgress && onProgress();
 }
 
 // ---------- sound fx ----------

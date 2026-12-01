@@ -262,3 +262,8 @@ input, select, textarea { font-family: inherit; font-size: 16px; padding: 10px 1
 .toast.show { transform: translate(-50%, 0); } .toast .ic { color: var(--gold); }
 .confetti { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
 @media (min-width: 700px) { .ggrid { grid-template-columns: 1fr 1fr 1fr; } }
+
+/* tap-a-word */
+.w { cursor: pointer; border-bottom: 2px dotted var(--mute); border-radius: 2px; -webkit-tap-highlight-color: transparent; }
+.w.said, .introw.said, .spk.said { background: color-mix(in srgb, var(--blue) 18%, transparent); }
+.whint { position: fixed; z-index: 50; max-width: 70vw; padding: 6px 10px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 15px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,.2); pointer-events: none; }

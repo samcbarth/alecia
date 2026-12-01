@@ -247,7 +247,7 @@ function startChat(id) {
   const time = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const bubble = (who, es, en) => {
     const b = document.createElement('div'); b.className = 'msg ' + who;
-    b.innerHTML = `<span class="es">${esc(es)}</span><span class="en">${esc(en)}</span><small>${time()}</small>`;
+    b.innerHTML = `<span class="es">${tapWords(es)}</span><span class="en">${esc(en)}</span><small>${time()}</small>`;
     b.onclick = () => speak(es);
     msgs.appendChild(b); msgs.scrollTop = msgs.scrollHeight;
   };
@@ -291,7 +291,7 @@ function startStory(id) {
   const addLine = () => {
     const [es, en] = s.lines[i];
     const p = document.createElement('p'); p.className = 'sline';
-    p.innerHTML = `${spk(es)}<span class="es">${esc(es)}</span><span class="en">${esc(en)}</span>`;
+    p.innerHTML = `${spk(es)}<span class="es">${tapWords(es)}</span><span class="en">${esc(en)}</span>`;
     p.onclick = (e) => { if (!e.target.closest('.spk')) p.classList.toggle('showen'); };
     lines.appendChild(p); p.scrollIntoView({ behavior: 'smooth', block: 'end' });
     speak(es); i++; bar();

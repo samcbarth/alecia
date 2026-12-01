@@ -159,7 +159,7 @@ const SCREENS = {
       <h2 class="ttl">Settings</h2>
       <div class="set"><label>Daily XP goal <select id="goal">${[30, 50, 80, 120, 160].map((g) => `<option ${g === S.settings.goal ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
         <label>Sound effects <input type="checkbox" id="snd" ${S.settings.sound ? 'checked' : ''}></label>
-        <label>Audio speed <select id="rate">${[[0.8, 'Slower'], [1, 'Normal'], [1.15, 'Faster']].map(([v, n]) => `<option value="${v}" ${v === S.settings.rate ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+        <p class="mute" id="audiodl">${audioDL.total ? (audioDL.done ? `Offline audio: all ${audioDL.total} clips saved on this phone` : `Offline audio: ${audioDL.have} of ${audioDL.total} clips downloaded`) : 'Offline audio: checking...'}</p><label>Audio speed <select id="rate">${[[0.8, 'Slower'], [1, 'Normal'], [1.15, 'Faster']].map(([v, n]) => `<option value="${v}" ${v === S.settings.rate ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
       <h2 class="ttl">Reminders</h2>
       <p class="mute small">Word of the day at 9am and a practice nudge at 7pm (skipped if you already practiced). Sent by the GitHub job in alecia-data.</p>
       <button class="btn ${pushOn ? 'ghost' : 'primary'}" data-act="push">${icon('bell')} ${pushOn ? 'Re-register reminders' : 'Turn on reminders'}</button> <span class="mute small" id="pushmsg"></span>
@@ -231,14 +231,12 @@ function showGuide(uid) {
   ov.innerHTML = `<div class="sess guidev"><div class="sesstop"><button class="x">${icon('x')}</button><h3 class="gtitle">${esc(u.title)} guidebook</h3></div><div class="gbody">
     ${u.lessons.map((l) => `<div class="gl"><h3>${esc(l.title)}</h3><p class="tipt">${esc(l.tip || '')}</p>${l.sentences.map((s) => `<p class="gs">${spk(s[2] || s[0])}<span class="es">${esc(s[0])}</span><br><small class="mute">${esc(s[1])}</small></p>`).join('')}</div>`).join('')}</div></div>`;
   $('.x', ov).onclick = closeOverlay;
-  ov.onclick = (e) => { const b = e.target.closest('[data-say]'); if (b) speak(b.dataset.say); };
 }
 function showWotd(w) {
   const ov = $('#overlay'); ov.className = 'overlay on';
   ov.innerHTML = `<div class="sess tipview"><div class="sesstop"><button class="x">${icon('x')}</button></div><div class="donebox">${turpial(110, 'talk')}<small class="mute">PALABRA DEL DÍA</small><h1 class="es">${esc(w.es)} ${spk(w.say || w.es)}</h1><p class="big">${esc(w.en)}</p>
     ${w.ex ? `<div class="bubble"><p class="es">${esc(w.ex)} ${spk(w.ex)}</p><small class="mute">${esc(w.exEn || '')}</small></div>` : ''}<button class="btn primary big add">Add to flashcards</button></div></div>`;
   $('.x', ov).onclick = closeOverlay;
-  ov.onclick = (e) => { const b = e.target.closest('[data-say]'); if (b) speak(b.dataset.say); };
   $('.add', ov).onclick = () => { if (srsAdd({ es: w.es, en: w.en, say: w.say })) { toast('Added to flashcards.'); addXP(2, true); } else toast('Already in your flashcards.'); closeOverlay(); };
 }
 
@@ -247,6 +245,16 @@ async function init() {
   document.body.innerHTML = `<header id="top"></header><main id="main"></main>
     <nav class="nav">${[['learn', 'path', 'Learn'], ['practice', 'cards', 'Practice'], ['stories', 'chat', 'Chats'], ['quests', 'scroll', 'Quests'], ['me', 'user', 'Me']].map(([t, ic, n]) => `<button data-tab="${t}" id="nav-${t}" class="${t === TAB ? 'on' : ''}">${icon(ic)}<span>${n}</span></button>`).join('')}</nav>
     <div id="overlay" class="overlay"></div>`;
+  // one handler for every speaker button, intro row and tappable word inside lessons, games, chats and stories
+  $('#overlay').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-say]');
+    if (!b) { hideHint(); return; }
+    e.stopPropagation(); e.preventDefault();
+    speak(b.dataset.say, { slow: !!b.dataset.slow });
+    b.classList.add('said'); setTimeout(() => b.classList.remove('said'), 300);
+    if (b.dataset.hint !== undefined) showHint(b); else hideHint();
+  }, true);
+  document.addEventListener('scroll', hideHint, true);
   $$('.nav button').forEach((b) => b.onclick = () => go(b.dataset.tab));
   applyTheme();
   await loadWotd();
@@ -258,6 +266,7 @@ async function init() {
   if (token()) { pullProgress().then((changed) => { if (changed) { checkStreak(); renderAll(); } }); checkPushHealth(); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if ('speechSynthesis' in window) speechSynthesis.getVoices();
+  setTimeout(() => preloadAudio(() => { const el = document.getElementById('audiodl'); if (el) el.textContent = audioDL.done ? `Offline audio: all ${audioDL.total} clips saved on this phone` : `Offline audio: ${audioDL.have} of ${audioDL.total} clips downloaded`; }), 1500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && token()) pushProgress(); });
 }
 document.addEventListener('DOMContentLoaded', init);

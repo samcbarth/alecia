@@ -48,7 +48,7 @@ def gh_route(route):
 
 try:
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(args=["--mute-audio"])
         ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         ctx.route("https://api.github.com/**", gh_route)
         ctx.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(status=200, body=""))

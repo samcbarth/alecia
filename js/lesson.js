@@ -76,7 +76,7 @@ const R = {
   mc(ex) {
     let sel = null;
     return {
-      html: `<h2 class="q">${ex.q}</h2><div class="prompt">${ex.promptEs ? spk(sayOf(ex.card)) : ''}<span class="${ex.promptEs ? 'es' : 'en'}">${esc(ex.prompt)}</span></div>
+      html: `<h2 class="q">${ex.q}</h2><div class="prompt">${ex.promptEs ? spk(sayOf(ex.card)) : ''}<span class="${ex.promptEs ? 'es' : 'en'}">${ex.promptEs ? tapWords(ex.prompt, false) : esc(ex.prompt)}</span></div>
         <div class="choices">${ex.choices.map((c, i) => `<button class="choice" data-i="${i}"><span class="num">${i + 1}</span>${esc(c)}</button>`).join('')}</div>`,
       mount(root, api) {
         if (ex.promptEs) speak(sayOf(ex.card));
@@ -118,7 +118,7 @@ const R = {
     const tiles = shuffle([...target, ...ex.extra].map((w, i) => ({ w, i })));
     let chosen = [];
     return {
-      html: `<h2 class="q">${ex.q}</h2><div class="prompt">${ex.promptEs ? spk(sayOf(ex.card)) : ''}<span class="${ex.promptEs ? 'es' : 'en'}">${esc(ex.prompt)}</span></div>
+      html: `<h2 class="q">${ex.q}</h2><div class="prompt">${ex.promptEs ? spk(sayOf(ex.card)) : ''}<span class="${ex.promptEs ? 'es' : 'en'}">${ex.promptEs ? tapWords(ex.prompt) : esc(ex.prompt)}</span></div>
         <div class="tilebox answer"></div><div class="tilebox bank">${tiles.map((t) => `<button class="tile" data-i="${t.i}">${esc(t.w)}</button>`).join('')}</div>`,
       mount(root, api) {
         if (ex.promptEs) speak(sayOf(ex.card));
@@ -149,7 +149,7 @@ const R = {
     let sel = null;
     const parts = ex.text.split(/\{.+?\}/);
     return {
-      html: `<h2 class="q">${ex.q}</h2><div class="prompt cloze"><span class="es">${esc(parts[0])}<span class="blank">____</span>${esc(parts[1] || '')}</span></div><p class="en mute">${esc(ex.card.en)}</p>
+      html: `<h2 class="q">${ex.q}</h2><div class="prompt cloze"><span class="es">${tapWords(parts[0])}<span class="blank">____</span>${tapWords(parts[1] || '')}</span></div><p class="en mute">${esc(ex.card.en)}</p>
         <div class="choices row2">${ex.choices.map((c, i) => `<button class="choice" data-i="${i}">${esc(c)}</button>`).join('')}</div>`,
       mount(root, api) { $$('.choice', root).forEach((b) => b.onclick = () => { sfx.tap(); $$('.choice', root).forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); sel = ex.choices[+b.dataset.i]; $('.blank', root).textContent = sel; $('.blank', root).classList.add('filled'); api.ready(true); }); },
       check: () => ({ ok: sel === ex.answer, exact: true, shown: ex.card.es }),
@@ -159,7 +159,7 @@ const R = {
   speak(ex) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     return {
-      html: `<h2 class="q">${ex.q}</h2><div class="prompt">${spk(sayOf(ex.card))}<span class="es">${esc(ex.card.es)}</span></div><p class="en mute">${esc(ex.card.en)}</p>
+      html: `<h2 class="q">${ex.q}</h2><div class="prompt">${spk(sayOf(ex.card))}<span class="es">${tapWords(ex.card.es)}</span></div><p class="en mute">${esc(ex.card.en)}</p>
         <button class="mic ${SR ? '' : 'off'}">${icon('mic')}<span>${SR ? 'Tap and speak' : 'Speech not supported here'}</span></button><p class="heard mute"></p>
         <button class="linkbtn skip">Can't speak now</button>`,
       mount(root, api) {

@@ -10,6 +10,9 @@ const { UNITS, SLANG, CHATS, STORIES } = ctx.window;
 const fnv = (s) => { const b = Buffer.from(s.normalize('NFC'), 'utf8'); let h = 0x811c9dc5; for (const x of b) { h ^= x; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
 const speechText = (s) => String(s).replace(/[{}]/g, '').replace(/\s\/\s/g, ', ').replace(/\.\.\./g, '').trim();
 const tokenize = (s) => s.replace(/[¿¡?!.,;:"—…]/g, ' ').split(/\s+/).filter(Boolean);
+// must match tapWords() in js/core.js
+const PUNCT = /^[¿¡?!.,;:"'()—…]+|[¿¡?!.,;:"'()—…]+$/g;
+const words = (s) => String(s).replace(/[{}]/g, '').split(/\s+/).map((w) => w.replace(PUNCT, '').toLowerCase()).filter((w) => w && w !== '/');
 
 const V = { mxF: 'es-MX-DaliaNeural', mxM: 'es-MX-JorgeNeural', veF: 'es-VE-PaolaNeural', veM: 'es-VE-SebastianNeural' };
 const jobs = new Map();
@@ -24,27 +27,27 @@ for (const u of UNITS) {
     if (l.sentences.length !== 5) errors.push(`${l.id}: ${l.sentences.length} sentences`);
     if (l.cloze.length < 2) errors.push(`${l.id}: ${l.cloze.length} cloze`);
     const ens = new Set();
-    l.items.forEach((it, i) => { add(it[3] || it[0], i % 2 ? V.mxM : V.mxF); const k = it[1].toLowerCase(); if (ens.has(k)) errors.push(`${l.id}: duplicate meaning "${it[1]}"`); ens.add(k); });
-    l.sentences.forEach((s, i) => { add(s[2] || s[0], i % 2 ? V.mxF : V.mxM); tokenize(s[0]).forEach((w) => add(w.toLowerCase(), V.mxF)); });
+    l.items.forEach((it, i) => { add(it[3] || it[0], i % 2 ? V.mxM : V.mxF); words(it[0]).forEach((w) => add(w, V.mxF)); const k = it[1].toLowerCase(); if (ens.has(k)) errors.push(`${l.id}: duplicate meaning "${it[1]}"`); ens.add(k); });
+    l.sentences.forEach((s, i) => { add(s[2] || s[0], i % 2 ? V.mxF : V.mxM); words(s[0]).forEach((w) => add(w, V.mxF)); });
     for (const z of l.cloze) {
       const m = z[0].match(/\{(.+?)\}/);
       if (!m) { errors.push(`${l.id}: cloze without {answer}: ${z[0]}`); continue; }
       if (z[2].some((w) => w === m[1])) errors.push(`${l.id}: cloze distractor equals answer: ${z[0]}`);
       if (new Set(z[2]).size !== z[2].length) errors.push(`${l.id}: duplicate cloze distractors: ${z[0]}`);
-      add(z[0], V.mxM);
+      add(z[0], V.mxM); words(z[0]).forEach((w) => add(w, V.mxF));
     }
   }
 }
 SLANG.forEach((s, i) => {
   if (s.length !== 5) errors.push('slang entry malformed: ' + s[0]);
   if (!['ok', 'casual', 'careful'].includes(s[4])) errors.push('slang level bad: ' + s[0]);
-  add(s[0], V.veF); add(s[2], i % 2 ? V.veM : V.veF); tokenize(s[2]).forEach((w) => add(w.toLowerCase(), V.veF));
+  add(s[0], V.veF); add(s[2], i % 2 ? V.veM : V.veF); words(s[0]).forEach((w) => add(w, V.veF)); words(s[2]).forEach((w) => add(w, V.veF));
 });
 for (const c of CHATS) for (const st of c.steps) {
-  if (st.them) add(st.them[0], V.veF);
-  if (st.you) { if (st.you.filter((o) => o.ok).length !== 1) errors.push(`${c.id}: step needs exactly one ok option`); st.you.forEach((o) => add(o.es, V.veM)); }
+  if (st.them) { add(st.them[0], V.veF); words(st.them[0]).forEach((w) => add(w, V.veF)); }
+  if (st.you) { if (st.you.filter((o) => o.ok).length !== 1) errors.push(`${c.id}: step needs exactly one ok option`); st.you.forEach((o) => { add(o.es, V.veM); words(o.es).forEach((w) => add(w, V.veM)); }); }
 }
-for (const s of STORIES) { s.lines.forEach((l) => add(l[0], l[2] === 'm' ? V.veM : V.veF)); s.qs.forEach((q) => add(q[0], V.veF)); }
+for (const s of STORIES) { s.lines.forEach((l) => { add(l[0], l[2] === 'm' ? V.veM : V.veF); words(l[0]).forEach((w) => add(w, V.veF)); }); s.qs.forEach((q) => add(q[0], V.veF)); }
 
 // word of the day: slang (not vulgar) + unit words, shuffled with a fixed seed so the order is stable
 const wotd = [];
@@ -59,6 +62,7 @@ let seed = 20261129; const rnd = () => (seed = (seed * 1103515245 + 12345) % 214
 for (let i = wotd.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [wotd[i], wotd[j]] = [wotd[j], wotd[i]]; }
 fs.writeFileSync(path.join(root, 'content', 'wotd.json'), JSON.stringify(wotd));
 fs.writeFileSync(path.join(__dirname, 'audio_jobs.json'), JSON.stringify([...jobs.values()], null, 0));
+fs.writeFileSync(path.join(root, 'audio', 'index.json'), JSON.stringify([...jobs.keys()].sort()));
 
 const lessons = UNITS.reduce((a, u) => a + u.lessons.length, 0);
 const items = UNITS.reduce((a, u) => a + u.lessons.reduce((b, l) => b + l.items.length + l.sentences.length, 0), 0);
