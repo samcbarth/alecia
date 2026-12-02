@@ -165,21 +165,33 @@ const R = {
       mount(root, api) {
         speak(sayOf(ex.card));
         const mic = $('.mic', root), heard = $('.heard', root);
-        $('.skip', root).onclick = () => api.finish(true, { skipped: true });
+        const idle = () => { mic.classList.remove('live'); $('span', mic).textContent = 'Tap and speak'; };
+        $('.skip', root).onclick = () => { stopMic(); api.finish(true, { skipped: true }); };
         if (!SR) return;
         mic.onclick = () => {
-          const r = new SR(); r.lang = 'es-MX'; r.maxAlternatives = 5; r.interimResults = false;
-          mic.classList.add('live'); $('span', mic).textContent = 'Listening...';
+          if (MIC) { stopMic(); idle(); return; } // tapping while listening cancels, tap again to start over
+          try { player.pause(); } catch {}
+          let r;
+          try { r = new SR(); } catch { heard.textContent = 'Microphone not available here.'; return; }
+          const me = { r, done: false }; MIC = me;
+          const live = () => MIC === me && root.isConnected; // ignore events from an old or abandoned attempt
+          r.lang = 'es-MX'; r.maxAlternatives = 5; r.interimResults = false; r.continuous = false;
           r.onresult = (e) => {
-            const opts = [...e.results[0]].map((a) => a.transcript);
+            if (!live()) return;
+            const opts = [...(e.results[0] || [])].map((a) => a.transcript).filter(Boolean);
+            if (!opts.length) { heard.textContent = 'Did not catch that. Tap the mic and try again.'; return; }
             const best = opts.map((t) => ({ t, s: similarity(t, ex.card.es) })).sort((a, b) => b.s - a.s)[0];
             heard.textContent = `Heard: "${best.t}" (${Math.round(best.s * 100)}%)`;
-            if (best.s >= 0.7) { track('speak', 1); S.stats.speak++; api.finish(true, { heard: best.t }); }
-            else { sfx.bad(); vibrate(80); heard.textContent += '. Try again.'; }
+            if (best.s >= 0.7) { me.done = true; stopMic(); idle(); track('speak', 1); S.stats.speak++; api.finish(true, { heard: best.t }); }
+            else { sfx.bad(); vibrate(80); heard.textContent += '. Tap the mic and try again.'; }
           };
-          r.onerror = (e) => { heard.textContent = e.error === 'not-allowed' ? 'Microphone blocked. Allow it in Chrome settings.' : 'Did not catch that. Try again.'; };
-          r.onend = () => { mic.classList.remove('live'); $('span', mic).textContent = 'Tap and speak'; };
-          r.start();
+          r.onerror = (e) => {
+            if (!live() || e.error === 'aborted') return;
+            heard.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Microphone blocked. Allow it in Chrome settings.' : e.error === 'no-speech' ? 'Did not hear anything. Tap the mic and try again.' : 'Did not catch that. Tap the mic and try again.';
+          };
+          r.onend = () => { if (MIC === me) MIC = null; if (root.isConnected) idle(); };
+          mic.classList.add('live'); $('span', mic).textContent = 'Listening... tap to cancel'; heard.textContent = '';
+          try { r.start(); } catch { MIC = null; idle(); heard.textContent = 'Mic busy. Tap again in a second.'; }
         };
       },
       check: () => ({ ok: true, exact: true }), solve(root) { $('.skip', root).click(); },
@@ -212,10 +224,15 @@ const R = {
   },
 };
 
+// one speech recognizer at a time, stopped whenever the screen changes
+let MIC = null;
+function stopMic() { const m = MIC; MIC = null; if (m) { try { m.r.onresult = m.r.onerror = null; m.r.abort(); } catch {} } }
+
 // ---------- session player ----------
 // opts: {title, exs, mode: 'lesson'|'test'|'game', requeue, onDone(result)}
 let SESSION = null;
 function runSession(opts) {
+  stopMic();
   const ov = $('#overlay');
   const queue = opts.exs.filter(Boolean).slice();
   const gradedTotal = queue.filter((e) => e.graded !== false).length;
@@ -229,6 +246,7 @@ function runSession(opts) {
 
   function setBar() { $('.bar i', ov).style.width = Math.min(100, (st.done / Math.max(1, gradedTotal)) * 100) + '%'; }
   function next() {
+    stopMic();
     setBar();
     if (st.i >= queue.length) return finish();
     const ex = queue[st.i];
@@ -282,6 +300,7 @@ function runSession(opts) {
     }
   }
   function finish() {
+    stopMic();
     const secs = Math.round((Date.now() - st.t0) / 1000);
     const acc = gradedTotal ? Math.round((st.firstOk / gradedTotal) * 100) : 100;
     const result = { acc, mistakes: st.mistakes, maxCombo: st.maxCombo, secs, perfect: st.mistakes === 0 };
@@ -298,7 +317,7 @@ function runSession(opts) {
     window.__ex = { done: true, result };
   }
 }
-function closeOverlay() { const ov = $('#overlay'); ov.className = 'overlay'; ov.innerHTML = ''; SESSION = null; window.__ex = null; window.__game = null; try { speechSynthesis.cancel(); } catch {} renderAll(); }
+function closeOverlay() { stopMic(); const ov = $('#overlay'); ov.className = 'overlay'; ov.innerHTML = ''; SESSION = null; window.__ex = null; window.__game = null; try { speechSynthesis.cancel(); } catch {} renderAll(); }
 
 // ---------- lesson / test entry points ----------
 function startLesson(id) {

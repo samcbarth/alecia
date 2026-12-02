@@ -160,6 +160,7 @@ function speak(text, opts = {}) {
   const t = speechText(sayFor(String(text)));
   if (!t) return;
   try { speechSynthesis.cancel(); } catch {}
+  if (typeof MIC !== 'undefined' && MIC) { stopMic(); document.querySelectorAll('.mic.live').forEach((m) => { m.classList.remove('live'); m.querySelector('span').textContent = 'Tap and speak'; }); }
   const url = 'audio/' + fnv(t) + '.mp3';
   pendingSay = null;
   player.pause();
@@ -169,7 +170,7 @@ function speak(text, opts = {}) {
   player.play().catch((e) => { if (e && e.name === 'NotAllowedError') pendingSay = [text, opts]; });
 }
 // autoplay before the first tap is blocked on phones: play the queued clip on the first touch instead of going silent
-document.addEventListener('pointerdown', () => { if (pendingSay) { const [t, o] = pendingSay; pendingSay = null; speak(t, o); } }, true);
+document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.mic')) { pendingSay = null; return; } if (pendingSay) { const [t, o] = pendingSay; pendingSay = null; speak(t, o); } }, true);
 function tts(t, opts = {}) {
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
